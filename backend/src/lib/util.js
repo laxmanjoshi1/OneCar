@@ -37,21 +37,13 @@ function parseIST(date, time) {
   return back.startsWith(`${date}T${time}`) ? d : null;
 }
 
+/** 4-digit ride PIN (1000-9999). */
+const makePin = () => String(crypto.randomInt(1000, 10000));
+/** Midnight (00:00 IST) of the day containing `ts`, as a Date. */
+function startOfDayIST(ts = Date.now()) { const n = new Date(ts + 5.5 * 3600e3); n.setUTCHours(0, 0, 0, 0); return new Date(n.getTime() - 5.5 * 3600e3); }
+
 const asyncRoute = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 
-module.exports = { text, validEmail, round2, ref, normalizeIndianPhone, normalizeRegistration, parseIST, asyncRoute, httpError };
+module.exports = { text, validEmail, round2, ref, makePin, startOfDayIST, normalizeIndianPhone, normalizeRegistration, parseIST, asyncRoute, httpError };
 
-/** Tiny in-process keyed mutex (serialises check-then-write sequences on a single API instance). */
-const tails = new Map();
-async function withLock(key, fn) {
-  const prev = tails.get(key) || Promise.resolve();
-  let release;
-  const next = new Promise(r => (release = r));
-  const tail = prev.then(() => next);
-  tails.set(key, tail);
-  await prev;
-  try { return await fn(); }
-  finally { release(); if (tails.get(key) === tail) tails.delete(key); }
-}
-module.exports.withLock = withLock;

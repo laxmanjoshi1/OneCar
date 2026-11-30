@@ -26,10 +26,14 @@ function buildApp() {
     cookie: { httpOnly: true, secure: isProd, sameSite: isProd ? 'none' : 'lax', maxAge: 24 * 60 * 60 * 1000 }
   }));
   app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 40, standardHeaders: true, legacyHeaders: false }));
-  app.use('/api/bookings', rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false }));
+  // Creating/cancelling bookings is limited strictly; live tracking (GET /track, polled every ~4 s) and the driver portal need a generous limit.
+  app.use('/api/bookings', rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, skip: req => req.method === 'GET', standardHeaders: true, legacyHeaders: false }));
+  app.use('/api/bookings', rateLimit({ windowMs: 15 * 60 * 1000, limit: 1200, standardHeaders: true, legacyHeaders: false }));
+  app.use('/api/driver', rateLimit({ windowMs: 15 * 60 * 1000, limit: 1500, standardHeaders: true, legacyHeaders: false }));
 
   app.use('/api', require('./routes/public'));
   app.use('/api/auth', require('./routes/auth'));
+  app.use('/api/driver', require('./routes/driver'));
   app.use('/api/bookings', require('./routes/bookings'));
   app.use('/api/admin', require('./routes/admin'));
   app.use('/api', (req, res) => res.status(404).json({ message: 'API endpoint not found.' }));
@@ -53,6 +57,7 @@ async function main() {
   await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
   // Make sure unique/partial indexes exist before serving traffic.
   await Promise.all(Object.values(mongoose.models).map(m => m.init()));
+  await require('./models/Setting').ensureDefaults();
   const port = Number(process.env.PORT || 5000);
   buildApp().listen(port, '0.0.0.0', () => console.log(`OneCar API listening on :${port} (MongoDB connected, online payments ${require('./lib/razorpay').enabled() ? 'ON' : 'off'})`));
 }

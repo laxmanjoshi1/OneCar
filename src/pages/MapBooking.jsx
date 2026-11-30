@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { MapContainer, TileLayer, Marker, Polyline, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import { api } from "../services/api";
+import { getRoute } from "../services/routing";
+import { payWithRazorpay } from "../services/payments";
 import "leaflet/dist/leaflet.css";
 
 const MUMBAI = [19.0760, 72.8777];
@@ -39,71 +41,6 @@ async function geocode(query) {
   if (!rows.length) throw new Error("Location not found. Try a nearby landmark or select it on the map.");
   return { label: rows[0].display_name, point: [Number(rows[0].lat), Number(rows[0].lon)] };
 }
-async function getRoute(from, to) {
-  // Try two public OSRM-compatible routing services. Public demo services can
-  // occasionally be unavailable or rate-limited, so do not rely on just one.
-  const coordinatePair = `${from[1]},${from[0]};${to[1]},${to[0]}`;
-  const endpoints = [
-    `https://router.project-osrm.org/route/v1/driving/${coordinatePair}?overview=full&geometries=geojson`,
-    `https://routing.openstreetmap.de/routed-car/route/v1/driving/${coordinatePair}?overview=full&geometries=geojson`,
-  ];
-  let lastError;
-  for (const url of endpoints) {
-    try {
-      const response = await fetch(url);
-      if (!response.ok) {
-        lastError = new Error(`Routing service returned HTTP ${response.status}.`);
-        continue;
-      }
-      const result = await response.json();
-      if (result.code !== "Ok" || !result.routes?.length) {
-        lastError = new Error("No driving route found for these points.");
-        continue;
-      }
-      const r = result.routes[0];
-      return {
-        km: r.distance / 1000,
-        minutes: Math.ceil(r.duration / 60),
-        coordinates: r.geometry.coordinates.map(([lon, lat]) => [lat, lon]),
-      };
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw new Error(
-    "Could not fetch a road route. Check your internet connection and try again. If it keeps happening, the public routing services may be temporarily unavailable or blocked on your network."
-  );
-}
-
-function loadRazorpay() {
-  if (window.Razorpay) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const el = document.createElement("script");
-    el.src = "https://checkout.razorpay.com/v1/checkout.js"; el.onload = resolve;
-    el.onerror = () => reject(new Error("Could not load the payment window. Check your connection."));
-    document.body.appendChild(el);
-  });
-}
-// Opens Razorpay Checkout (UPI / cards / netbanking). Resolves true only after the server verified the signature.
-async function payWithRazorpay(booking) {
-  await loadRazorpay();
-  return new Promise((resolve, reject) => {
-    const rzp = new window.Razorpay({
-      key: booking.razorpay.key_id, order_id: booking.razorpay.order_id, amount: booking.razorpay.amount, currency: "INR",
-      name: "OneCar", description: `Booking ${booking.booking_reference}`,
-      prefill: { name: booking.customer_name, contact: booking.customer_phone, email: booking.customer_email || "" },
-      theme: { color: "#14211d" },
-      handler: async (response) => {
-        try { await api("/bookings/payment/verify", { method: "POST", body: JSON.stringify({ booking_reference: booking.booking_reference, ...response }) }); resolve(true); }
-        catch (err) { reject(err); }
-      },
-      modal: { ondismiss: () => resolve(false) },
-    });
-    rzp.on("payment.failed", () => resolve(false));
-    rzp.open();
-  });
-}
-
 export default function MapBooking() {
   const [vehicle, setVehicle] = useState("Comfort Sedan");
   const [pickup, setPickup] = useState({ label: "Bandra, Mumbai, Maharashtra, India", point: [19.0600, 72.8360] });
@@ -122,12 +59,13 @@ export default function MapBooking() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [bookingResult, setBookingResult] = useState(null);
   const [fareRules, setFareRules] = useState(VEHICLES);
   const [onlinePayments, setOnlinePayments] = useState(false);
+  const [rideNow, setRideNow] = useState(true);
+  const [driversOnline, setDriversOnline] = useState({});
 
   useEffect(() => {
-    api("/pricing/config").then(r => { if (r?.data?.vehicles) setFareRules(prev => ({ ...prev, ...r.data.vehicles })); setOnlinePayments(Boolean(r?.data?.online_payments)); }).catch(() => {});
+    api("/pricing/config").then(r => { if (r?.data?.vehicles) setFareRules(prev => ({ ...prev, ...r.data.vehicles })); setOnlinePayments(Boolean(r?.data?.online_payments)); setDriversOnline(r?.data?.drivers_online || {}); }).catch(() => {});
     const onCar = e => { if (VEHICLES[e.detail?.car]) setVehicle(e.detail.car); };
     window.addEventListener("onecar:select-car", onCar);
     return () => window.removeEventListener("onecar:select-car", onCar);
@@ -175,9 +113,11 @@ export default function MapBooking() {
     if (!route || !fare) return "Wait for a valid road route and fare estimate.";
     if (!customer.name.trim() || !customer.phone.trim()) return "Enter your name and phone number.";
     if (!/^[6-9]\d{9}$/.test(customer.phone.replace(/[\s\-()]/g, "").replace(/^(\+91|91|0)(?=\d{10}$)/, ""))) return "Enter a valid 10-digit Indian mobile number.";
-    const scheduled = new Date(`${date}T${time}:00+05:30`);
-    if (!date || !time || Number.isNaN(scheduled.getTime())) return "Choose a valid pickup date and time.";
-    if (scheduled.getTime() <= Date.now()) return "Pickup date and time must be in the future.";
+    if (!rideNow) {
+      const scheduled = new Date(`${date}T${time}:00+05:30`);
+      if (!date || !time || Number.isNaN(scheduled.getTime())) return "Choose a valid pickup date and time.";
+      if (scheduled.getTime() < Date.now() + 30 * 60000) return "Scheduled pickups must be at least 30 minutes from now.";
+    }
     if (pickup.label === destination.label || (pickup.point[0] === destination.point[0] && pickup.point[1] === destination.point[1])) return "Pickup and destination must be different.";
     return "";
   }
@@ -193,7 +133,7 @@ export default function MapBooking() {
       customer_name: customer.name.trim(), customer_phone: customer.phone.trim(), customer_email: customer.email.trim() || null,
       vehicle_category: vehicle, pickup_location: pickup.label, destination: destination.label,
       pickup_lat: pickup.point[0], pickup_lng: pickup.point[1], destination_lat: destination.point[0], destination_lng: destination.point[1],
-      distance_km: Number(route.km.toFixed(3)), duration_minutes: route.minutes, pickup_date: date, pickup_time: time,
+      distance_km: Number(route.km.toFixed(3)), duration_minutes: route.minutes, ride_now: rideNow, pickup_date: date, pickup_time: time,
       payment_method: paymentMethod
     };
     try {
@@ -207,7 +147,9 @@ export default function MapBooking() {
         } catch (err) { booking.paymentNote = err.message; }
       }
       try { const saved = JSON.parse(localStorage.getItem("onecar_my_bookings") || "[]").filter(x => x.ref !== booking.booking_reference); saved.unshift({ ref: booking.booking_reference, phone: booking.customer_phone }); localStorage.setItem("onecar_my_bookings", JSON.stringify(saved.slice(0, 10))); } catch { /* storage unavailable */ }
-      setBookingResult(booking); setShowConfirm(false); setMessage("");
+      // Go straight to live tracking: driver search, PIN and map are all there.
+      window.location.assign(`/track?ref=${encodeURIComponent(booking.booking_reference)}&phone=${encodeURIComponent(booking.customer_phone || customer.phone)}`);
+      return;
     } catch (err) { setMessage(err.message || "Unable to create the booking."); setShowConfirm(false); }
     finally { setBusy(false); }
   }
@@ -235,18 +177,18 @@ export default function MapBooking() {
       {routeError && <p className="map-error" role="alert">{routeError} Check the selected points or try again.</p>}
       <div className="map-booking-bottom">
         <div className="map-booking-fields">
-          <div className="field"><label htmlFor="ride-date">Pickup date</label><input id="ride-date" type="date" min={todayLocal()} value={date} onChange={e=>setDate(e.target.value)} required/></div>
-          <div className="field"><label htmlFor="ride-time">Pickup time</label><input id="ride-time" type="time" value={time} onChange={e=>setTime(e.target.value)} required/></div>
-          <div className="field"><label htmlFor="vehicle-category">Vehicle category</label><select id="vehicle-category" value={vehicle} onChange={e=>setVehicle(e.target.value)}>{Object.keys(VEHICLES).map(v=><option key={v}>{v}</option>)}</select></div>
+          <div className="field"><label htmlFor="ride-when">When</label><select id="ride-when" value={rideNow ? "now" : "later"} onChange={e=>setRideNow(e.target.value === "now")}><option value="now">Ride now</option><option value="later">Schedule for later</option></select></div>
+          {!rideNow && <><div className="field"><label htmlFor="ride-date">Pickup date</label><input id="ride-date" type="date" min={todayLocal()} value={date} onChange={e=>setDate(e.target.value)} required/></div>
+          <div className="field"><label htmlFor="ride-time">Pickup time</label><input id="ride-time" type="time" value={time} onChange={e=>setTime(e.target.value)} required/></div></>}
+          <div className="field"><label htmlFor="vehicle-category">Vehicle category</label><select id="vehicle-category" value={vehicle} onChange={e=>setVehicle(e.target.value)}>{Object.keys(VEHICLES).map(v=><option key={v} value={v}>{v}{driversOnline[v] ? ` · ${driversOnline[v]} online` : ""}</option>)}</select></div>
         </div>
         <div className="map-fare-card"><div><small>Estimated fare</small><strong>{fare === null ? "—" : money(fare)}</strong><span>{route ? `${route.km.toFixed(1)} km × vehicle rate` : "Select a valid route"}</span></div><button className="btn lime submit" type="submit" disabled={routeBusy || !route || !fare}>Continue booking →</button></div>
       </div>
       <div className="map-customer-fields"><div className="field"><label htmlFor="customer-name">Your name</label><input id="customer-name" autoComplete="name" value={customer.name} onChange={e=>setCustomer({...customer,name:e.target.value})} placeholder="Full name" required/></div><div className="field"><label htmlFor="customer-phone">Phone number</label><input id="customer-phone" autoComplete="tel" value={customer.phone} onChange={e=>setCustomer({...customer,phone:e.target.value})} placeholder="98XXXXXXXX" inputMode="tel" required/></div><div className="field"><label htmlFor="customer-email">Email (optional)</label><input id="customer-email" type="email" autoComplete="email" value={customer.email} onChange={e=>setCustomer({...customer,email:e.target.value})} placeholder="you@example.com"/></div><div className="field"><label htmlFor="payment-method">Payment method</label><select id="payment-method" value={paymentMethod} onChange={e=>setPaymentMethod(e.target.value)}><option value="cash">Cash to driver</option>{onlinePayments && <option value="online">Pay online (UPI / card)</option>}</select></div></div>
-      <div className="note"><span>◈ <b>Map-based fare estimate</b> · Calculated from road distance</span><span>Your request is confirmed once our team accepts it.</span></div>
+      <div className="note"><span>◈ <b>Map-based fare estimate</b> · Calculated from road distance</span><span>A nearby driver accepts your ride, then you get a PIN and live tracking.</span></div>
       {message && <div className="map-message" role="alert">{message}</div>}
     </form>
   </div>
-  {showConfirm && <div className="map-modal-backdrop" role="presentation"><div className="map-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title"><div className="modal-head"><h3 id="confirm-title">Confirm booking</h3><button className="close" type="button" onClick={()=>setShowConfirm(false)} aria-label="Close">×</button></div><p>{pickup.label} → {destination.label}</p><div className="estimate"><div><small>Road distance</small><strong>{route?.km.toFixed(1)} km</strong></div><div style={{textAlign:"right"}}><small>Estimated fare</small><strong>{money(fare)}</strong></div></div><p>Payment: {paymentMethod === "cash" ? "Cash to driver" : "Online (UPI / card)"}. Pickup: {date} at {time}.</p><button className="btn dark" type="button" disabled={busy} onClick={confirmBooking}>{busy ? "Saving booking…" : "Confirm booking"}</button></div></div>}
-  {bookingResult && <div className="map-modal-backdrop" role="presentation"><div className="map-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="booking-success-title"><div className="booking-success-mark">✓</div><h3 id="booking-success-title">Booking request received</h3><p>Your reference is <b>{bookingResult.booking_reference || bookingResult.id}</b>.</p><div className="estimate"><div><small>Fare</small><strong>{money(bookingResult.total_fare || fare)}</strong></div><div style={{textAlign:"right"}}><small>Payment status</small><strong style={{fontSize:14}}>{({ pending_cash: "Pay driver in cash", pending: "Awaiting payment", paid: "Paid" })[bookingResult.payment_status] || bookingResult.payment_status}</strong></div></div><p>{bookingResult.paymentNote || "Your request has been sent. Our team will accept or reject it shortly — we'll contact you on your mobile number."}</p><a className="btn dark" style={{display:"block",textAlign:"center",marginBottom:8}} href={`/track?ref=${encodeURIComponent(bookingResult.booking_reference)}&phone=${encodeURIComponent(bookingResult.customer_phone || customer.phone)}`}>Track this booking</a><button className="btn dark" type="button" onClick={()=>setBookingResult(null)}>Done</button></div></div>}
+  {showConfirm && <div className="map-modal-backdrop" role="presentation"><div className="map-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title"><div className="modal-head"><h3 id="confirm-title">Confirm booking</h3><button className="close" type="button" onClick={()=>setShowConfirm(false)} aria-label="Close">×</button></div><p>{pickup.label} → {destination.label}</p><div className="estimate"><div><small>Road distance</small><strong>{route?.km.toFixed(1)} km</strong></div><div style={{textAlign:"right"}}><small>Estimated fare</small><strong>{money(fare)}</strong></div></div><p>Payment: {paymentMethod === "cash" ? "Cash to driver" : "Online (UPI / card)"}. Pickup: {rideNow ? "now" : `${date} at ${time}`}.</p><button className="btn dark" type="button" disabled={busy} onClick={confirmBooking}>{busy ? "Saving booking…" : "Confirm booking"}</button></div></div>}
   </section>;
 }

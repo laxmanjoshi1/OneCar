@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App.jsx";
 import "./styles/onecar.css";
 import "./styles/admin.css";
+import "./styles/driver.css";
 
 createRoot(document.getElementById("root")).render(
   <BrowserRouter><App /></BrowserRouter>

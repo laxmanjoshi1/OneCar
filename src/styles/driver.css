@@ -1,0 +1,52 @@
+/* Driver portal, live tracking and the extra ride/driver status colours. */
+.admin-status.searching,.admin-status.awaiting_payment{background:#fff4d9;color:#8c671b}
+.admin-status.accepted,.admin-status.arrived,.admin-status.approved{background:#e7f5df;color:#426d2b}
+.admin-status.ongoing{background:#e0ecff;color:#1d4f9c}
+.admin-status.expired,.admin-status.suspended{background:#eceeea;color:#5d675f}
+
+/* live map */
+.live-map-wrap{position:relative;border-radius:14px;overflow:hidden;border:1px solid #e0e6dc;margin:12px 0;z-index:1}
+.live-map-wrap .leaflet-container{height:100%;width:100%;font-family:"DM Sans",sans-serif}
+.live-car{width:32px;height:32px;filter:drop-shadow(0 2px 4px #0006);transition:transform .6s linear}
+.live-recenter{position:absolute;right:10px;bottom:10px;z-index:500;border:0;background:#14211d;color:#fff;border-radius:20px;padding:9px 14px;font:700 12px "DM Sans",sans-serif;cursor:pointer;box-shadow:0 2px 10px #0004}
+
+/* customer tracking page */
+.track-page{align-items:start;padding:14px}.track-card{width:min(560px,100%)}
+.track-form{display:flex;flex-direction:column;gap:11px}.track-form label{font-size:11px;font-weight:800;color:#435148;display:flex;flex-direction:column;gap:7px}
+.track-form input{font:inherit;border:1px solid #e0e6dc;border-radius:10px;padding:12px;background:#fbfcfa}
+.track-saved{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.track-saved small{width:100%;color:#6d7971}
+.track-status{display:flex;gap:13px;align-items:center;background:#f1f5eb;border:1px solid #e4ebda;border-radius:14px;padding:14px}
+.track-status.cancelled,.track-status.expired{background:#fff0ed;border-color:#f3c7bd}.track-status.ongoing,.track-status.accepted,.track-status.arrived{background:#e8f1ff;border-color:#cddffa}
+.track-status p{margin:4px 0 0;font-size:12px;color:#5f6c63;line-height:1.5}.track-emoji{font-size:28px}
+.track-pin{background:#14211d;color:#fff;border-radius:14px;padding:14px;text-align:center}.track-pin small{font-size:10px;letter-spacing:.08em;color:#b8c6bb}
+.track-pin div{display:flex;gap:9px;justify-content:center;margin-top:10px}.track-pin span{background:#2a3a30;color:#c8f169;font:800 34px Manrope,sans-serif;width:50px;height:60px;border-radius:10px;display:grid;place-items:center}
+.track-driver{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid #e4e9df;border-radius:14px;padding:12px 14px}.track-driver a{text-decoration:none;white-space:nowrap}
+.track-eta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px}.track-eta .fresh{color:#2f7d32;font-size:11px;font-weight:700}.track-eta .stale{color:#b3501f;font-size:11px;font-weight:700}
+.track-details{display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:12px}.track-details small{display:block;color:#7d897f;font-size:10px;margin-bottom:3px}.track-details strong{overflow-wrap:anywhere}
+.track-cancel{color:#9a3020}
+
+/* driver portal (mobile first) */
+.drv-app{max-width:560px;margin:0 auto;padding:12px 12px 40px;font-family:"DM Sans",sans-serif;color:#14211d;background:#f5f7f2;min-height:100vh}
+.drv-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 2px 12px}.drv-head .admin-brand{margin:0;display:block}.drv-head small{color:#6d7971;font-size:11px}
+.drv-switch{display:flex;align-items:center;gap:10px;border:0;border-radius:30px;padding:9px 12px 9px 16px;background:#d9ded6;color:#44504a;font:800 12px "DM Sans",sans-serif;cursor:pointer}
+.drv-switch i{width:34px;height:20px;border-radius:20px;background:#fff;position:relative}.drv-switch i:after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#9aa59d;transition:.2s}
+.drv-switch.on{background:#2f7d32;color:#fff}.drv-switch.on i:after{left:17px;background:#2f7d32}
+.drv-gps{font-size:11px;padding:8px 12px;border-radius:10px;background:#e7f5df;color:#355a25;margin-bottom:10px}.drv-gps em{display:block;font-style:normal;opacity:.8}
+.drv-gps.denied,.drv-gps.error{background:#fff0ed;color:#9a3020}.drv-gps.waiting{background:#fff4d9;color:#8c671b}
+.drv-tabs{display:flex;gap:6px;margin-bottom:12px}.drv-tabs button{flex:1;border:1px solid #dfe6da;background:#fff;border-radius:10px;padding:11px;font:700 12px "DM Sans",sans-serif;cursor:pointer;color:#344338}.drv-tabs button.on{background:#14211d;color:#fff;border-color:#14211d}
+.drv-card{background:#fff;border:1px solid #e4e9df;border-radius:16px;padding:14px;margin-bottom:12px;display:flex;flex-direction:column;gap:10px}.drv-card h3{margin:0;font:800 16px Manrope,sans-serif}
+.drv-title{font:800 15px Manrope,sans-serif;margin:16px 0 10px}.drv-hint{font-size:11px;color:#7d897f;margin:0}
+.drv-stage{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:800}.drv-stage span{background:#e0ecff;color:#1d4f9c;padding:6px 10px;border-radius:20px}.drv-stage b{font-size:14px}
+.drv-route{display:grid;gap:8px}.drv-route small{display:block;font-size:9px;color:#7d897f;text-transform:uppercase;letter-spacing:.06em}.drv-route strong{font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.drv-meta{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:12px;color:#44504a;align-items:center}.drv-meta a{color:#1d4f9c;font-weight:800;text-decoration:none}
+.drv-cash{background:#fff4d9;color:#7a5a12;border-radius:10px;padding:10px;font-size:12px;font-weight:800;text-align:center}.drv-cash.paid{background:#e7f5df;color:#355a25}
+.drv-btn{display:block;text-align:center;text-decoration:none;border:0;border-radius:12px;padding:15px;background:#14211d;color:#fff;font:800 14px "DM Sans",sans-serif;cursor:pointer;width:100%}.drv-btn:disabled{opacity:.45;cursor:not-allowed}
+.drv-btn.ghost{background:#f1f5eb;color:#26351f;border:1px solid #dfe6da}.drv-btn.danger{background:#fff0ed;color:#9a3020;border:1px solid #f3c7bd}
+.drv-pin{display:flex;gap:8px}.drv-pin input{flex:1;min-width:0;font:800 22px Manrope,sans-serif;letter-spacing:.35em;text-align:center;border:2px solid #14211d;border-radius:12px;padding:10px}.drv-pin .drv-btn{width:auto;flex:0 0 42%}
+.drv-req-top{display:flex;justify-content:space-between;font-size:12px}.drv-req-top span{color:#6d7971}.drv-earn{font-size:13px}.drv-earn b{font:800 20px Manrope,sans-serif;margin-left:4px}
+.drv-actions{display:grid;grid-template-columns:2fr 1fr;gap:8px}
+.drv-offline{text-align:center}.drv-offline p{margin:0;font-size:12px;color:#6d7971}
+.drv-wait{align-items:center;text-align:center;padding:26px}.drv-wait p{margin:0;font-size:12px;color:#6d7971}.drv-pulse{width:16px;height:16px;border-radius:50%;background:#2f7d32;box-shadow:0 0 0 0 #2f7d3266;animation:drvpulse 1.6s infinite}
+@keyframes drvpulse{70%{box-shadow:0 0 0 22px #2f7d3200}100%{box-shadow:0 0 0 0 #2f7d3200}}
+.drv-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}.drv-stats .drv-card{margin:0;padding:12px;gap:4px}.drv-stats small{font-size:10px;color:#7d897f}.drv-stats strong{font:800 17px Manrope,sans-serif}.drv-stats span{font-size:10px;color:#6d7971}
+.drv-row{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #edf0ea;padding-top:10px}.drv-row small{display:block;font-size:10px;color:#7d897f}

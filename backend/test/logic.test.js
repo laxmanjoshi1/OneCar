@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('crypto');
-const { calcFare, splitFare, endsAt } = require('../src/lib/fare');
-const { normalizeIndianPhone, normalizeRegistration, parseIST, withLock } = require('../src/lib/util');
+const { calcFare, splitFare, endsAt, haversineKm, DEFAULT_COMMISSION } = require('../src/lib/fare');
+const { normalizeIndianPhone, normalizeRegistration, parseIST, makePin, startOfDayIST } = require('../src/lib/util');
 const { verifySignature } = require('../src/lib/razorpay');
 
 test('fare: base + per km, rounded up to whole rupees', () => {
@@ -10,15 +10,27 @@ test('fare: base + per km, rounded up to whole rupees', () => {
   assert.equal(calcFare(rule, 10.2), 508);   // 100 + 408
   assert.equal(calcFare(rule, 10), 500);
 });
-test('commission split', () => {
-  assert.deepEqual(splitFare(1000, 15), { commission_rate: 15, commission_amount: 150, driver_earning: 850 });
-  assert.equal(splitFare(999, 15).commission_amount, 149.85);
+test('commission is 5% by default', () => {
+  assert.equal(DEFAULT_COMMISSION, 5);
+  assert.deepEqual(splitFare(1000, DEFAULT_COMMISSION), { commission_rate: 5, commission_amount: 50, driver_earning: 950 });
+  assert.equal(splitFare(999, 5).commission_amount, 49.95);
   assert.equal(splitFare(1000, 90).commission_rate, 50);   // capped
   assert.equal(splitFare(1000, -5).commission_amount, 0);
 });
 test('ends_at includes turnaround buffer', () => {
   const s = new Date('2026-11-01T10:00:00Z');
   assert.equal(endsAt(s, 30).toISOString(), '2026-11-01T11:00:00.000Z');
+});
+test('distance between two points', () => {
+  const km = haversineKm(19.06, 72.836, 18.922, 72.8347);   // Bandra -> Gateway of India
+  assert.ok(km > 14 && km < 17, `got ${km}`);
+  assert.equal(haversineKm(19, 72, 19, 72), 0);
+});
+test('ride PIN is always 4 digits', () => {
+  for (let i = 0; i < 500; i++) assert.match(makePin(), /^[1-9]\d{3}$/);
+});
+test('start of day in IST', () => {
+  assert.equal(startOfDayIST(Date.parse('2026-11-01T20:00:00Z')).toISOString(), '2026-11-01T18:30:00.000Z');   // 01:30 IST on 2 Nov -> midnight IST 2 Nov
 });
 test('indian phone numbers', () => {
   for (const ok of ['9876543210', '+91 98765 43210', '09876543210', '91-9876543210', '(98765) 43210']) assert.equal(normalizeIndianPhone(ok), '+919876543210');
@@ -43,10 +55,4 @@ test('razorpay signature verification', () => {
   assert.equal(verifySignature('order_1', 'pay_2', sig, 's3cret'), false);
   assert.equal(verifySignature('order_1', 'pay_1', 'x', 's3cret'), false);
   assert.equal(verifySignature('order_1', 'pay_1', sig, ''), false);
-});
-test('withLock serialises critical sections', async () => {
-  let running = 0, max = 0;
-  const job = () => withLock('k', async () => { running++; max = Math.max(max, running); await new Promise(r => setTimeout(r, 10)); running--; });
-  await Promise.all([job(), job(), job()]);
-  assert.equal(max, 1);
 });
