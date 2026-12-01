@@ -53,7 +53,7 @@ router.post('/login', authLimit, asyncRoute(async (req, res) => {
   if (d.status === 'suspended') return fail(res, `Your account is suspended.${d.status_reason ? ` Reason: ${d.status_reason}` : ''}`, 403);
   await regenerate(req);
   req.session.driver = { id: String(d._id) };
-  req.session.cookie.maxAge = 7 * 24 * 3600 * 1000;   // drivers stay signed in for a week
+  req.session.cookie.maxAge = (req.get('x-client') === 'mobile' ? 30 : 7) * 24 * 3600 * 1000;   // drivers stay signed in for a week (30 days in the app)
   ok(res, publicDriver(d));
 }));
 

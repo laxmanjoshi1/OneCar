@@ -56,3 +56,15 @@ test('razorpay signature verification', () => {
   assert.equal(verifySignature('order_1', 'pay_1', 'x', 's3cret'), false);
   assert.equal(verifySignature('order_1', 'pay_1', sig, ''), false);
 });
+
+test('mobile token: Bearer header becomes the session cookie, token has express-session format', () => {
+  const { bearerAsCookie, tokenFor, sign } = require('../src/lib/mobileAuth');
+  const tok = tokenFor({ sessionID: 'abc123' });
+  assert.match(tok, /^s%3Aabc123\.[A-Za-z0-9+/%]+$/);
+  assert.equal(decodeURIComponent(tok), 's:' + sign('abc123'));
+  const req = { headers: { authorization: 'Bearer ' + tok } };
+  let called = false; bearerAsCookie(req, {}, () => { called = true; });
+  assert.ok(called); assert.equal(req.headers.cookie, 'onecar.sid=' + tok);
+  const plain = { headers: {} }; bearerAsCookie(plain, {}, () => {}); assert.equal(plain.headers.cookie, undefined);
+  assert.equal(tokenFor({}), null);
+});

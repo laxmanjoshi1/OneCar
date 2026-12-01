@@ -29,6 +29,7 @@ router.post('/register', asyncRoute(async (req, res) => {
 
   await regenerate(req);
   req.session.customer = sessionUser(customer);
+  if (req.get('x-client') === 'mobile') req.session.cookie.maxAge = 30 * 864e5;   // the app stays signed in for 30 days
   ok(res, req.session.customer, 201);
 }));
 
@@ -39,6 +40,7 @@ router.post('/login', asyncRoute(async (req, res) => {
   if (!user || !user.password_hash || !(await bcrypt.compare(password, user.password_hash))) return fail(res, 'Invalid email or password.', 401);
   await regenerate(req);
   req.session.customer = sessionUser(user);
+  if (req.get('x-client') === 'mobile') req.session.cookie.maxAge = 30 * 864e5;
   ok(res, req.session.customer);
 }));
 

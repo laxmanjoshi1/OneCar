@@ -20,6 +20,7 @@ function buildApp() {
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(cors({ origin(origin, cb) { return !origin || allowedOrigins.includes(origin) ? cb(null, true) : cb(new Error('Origin is not allowed by CORS.')); }, credentials: true }));
   app.use(express.json({ limit: '100kb' }));
+  app.use(require('./lib/mobileAuth').bearerAsCookie);   // mobile app: "Authorization: Bearer <token>" acts as the session cookie
   app.use(session({
     name: 'onecar.sid', secret: sessionSecret || 'local-development-only-session-secret-change-me', resave: false, saveUninitialized: false,
     store: MongoStore.create({ client: mongoose.connection.getClient(), collectionName: 'sessions', ttl: 24 * 60 * 60 }),
